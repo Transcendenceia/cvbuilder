@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CVBuilder - Diseña y exporta curriculums profesionales</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Montserrat:wght@300;400;500;600;700&family=Lora:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Stylesheet -->
+    <link rel="stylesheet" href="styles.css?v=1.0-product">
+    <!-- Global JS Error Visual Catcher -->
+    <script>
+        window.onerror = function(message, source, lineno, colno, error) {
+            const errorDiv = document.createElement('div');
+            errorDiv.style.position = 'fixed';
+            errorDiv.style.top = '0';
+            errorDiv.style.left = '0';
+            errorDiv.style.width = '100%';
+            errorDiv.style.backgroundColor = '#f43f5e';
+            errorDiv.style.color = 'white';
+            errorDiv.style.padding = '1.5rem';
+            errorDiv.style.zIndex = '999999';
+            errorDiv.style.fontFamily = 'monospace';
+            errorDiv.style.fontSize = '14px';
+            errorDiv.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+            errorDiv.style.overflow = 'auto';
+            errorDiv.style.maxHeight = '50vh';
+            errorDiv.innerHTML = '<strong>[CRITICAL ERROR] Error de JS Detectado:</strong> ' + message + ' <br>en ' + source + ':' + lineno + ':' + colno + (error && error.stack ? '<pre style="margin-top: 1rem; background:rgba(0,0,0,0.2); padding:0.5rem; border-radius:4px; overflow-x:auto;">' + error.stack + '</pre>' : '');
+            document.body.appendChild(errorDiv);
+            return false;
+        };
+        window.onunhandledrejection = function(event) {
+            const errorDiv = document.createElement('div');
+            errorDiv.style.position = 'fixed';
+            errorDiv.style.top = '0';
+            errorDiv.style.left = '0';
+            errorDiv.style.width = '100%';
+            errorDiv.style.backgroundColor = '#f59e0b';
+            errorDiv.style.color = 'white';
+            errorDiv.style.padding = '1.5rem';
+            errorDiv.style.zIndex = '999999';
+            errorDiv.style.fontFamily = 'monospace';
+            errorDiv.style.fontSize = '14px';
+            errorDiv.style.boxShadow = '0 10px 30px rgba(0,0,0,0.5)';
+            errorDiv.innerHTML = '<strong>[PROMISE REJECTION] Promesa no manejada:</strong> ' + event.reason;
+            document.body.appendChild(errorDiv);
+        };
+    </script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Top Navigation Bar -->
+        <header class="app-header">
+            <div class="header-logo">
+                <div class="logo-icon-wrapper" aria-hidden="true">
+                    <span class="logo-sheet">
+                        <strong>CV</strong>
+                        <span></span>
+                    </span>
+                </div>
+                <div class="logo-text">
+                    <h1>CVBuilder</h1>
+                    <p>Diseña, ajusta y exporta curriculums profesionales</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-secondary" id="btn-import-trigger" title="Importar configuración JSON">
+                    <i class="fa-solid fa-file-import"></i> <span>Importar</span>
+                </button>
+                <input type="file" id="file-import" accept=".json" style="display: none;">
+                
+                <button class="btn btn-secondary" id="btn-export-json" title="Exportar configuración JSON">
+                    <i class="fa-solid fa-file-code"></i> <span>Respaldar</span>
+                </button>
+
+                <button class="btn btn-secondary" id="btn-save-local" title="Guardar en el navegador">
+                    <i class="fa-solid fa-floppy-disk"></i> <span>Guardar Borrador</span>
+                </button>
+
+                <button class="btn btn-primary btn-glow" id="btn-export-pdf" title="Exportar a PDF">
+                    <i class="fa-solid fa-file-pdf"></i> <span>Exportar PDF</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Layout -->
+        <main class="app-main">
+            <!-- Sidebar Editor (Left) -->
+            <aside class="editor-sidebar">
+                <!-- Tab Navigation -->
+                <div class="sidebar-tabs">
+                    <button class="tab-btn active" data-tab="tab-content">
+                        <i class="fa-solid fa-pen-to-square"></i> Contenido
+                    </button>
+                    <button class="tab-btn" data-tab="tab-design">
+                        <i class="fa-solid fa-palette"></i> Diseño
+                    </button>
+                    <button class="tab-btn" data-tab="tab-extras">
+                        <i class="fa-solid fa-chart-pie"></i> Gráficos
+                    </button>
+                </div>
+
+                <!-- Tab Contents -->
+                <div class="tab-container">
+                    <!-- 1. Content Tab -->
+                    <div class="tab-content active" id="tab-content">
+                        <!-- Personal Info -->
+                        <div class="accordion-item expanded">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-user"></i> Datos Personales</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="form-group">
+                                    <label for="input-name">Nombre Completo</label>
+                                    <input type="text" id="input-name" placeholder="Ej. Ana García">
+                                </div>
+                                <div class="form-group">
+                                    <label for="input-role">Título Profesional</label>
+                                    <input type="text" id="input-role" placeholder="Ej. Diseñador de Producto">
+                                </div>
+                                <div class="form-grid-2">
+                                    <div class="form-group">
+                                        <label for="input-email">Correo Electrónico</label>
+                                        <input type="email" id="input-email" placeholder="correo@ejemplo.com">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="input-phone">Teléfono / Móvil</label>
+                                        <input type="text" id="input-phone" placeholder="Ej. +57 311...">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="input-address">Dirección / Ciudad</label>
+                                    <input type="text" id="input-address" placeholder="Ej. Cali, Colombia">
+                                </div>
+                                <div class="form-grid-2">
+                                    <div class="form-group">
+                                        <label for="input-website">Sitio Web</label>
+                                        <input type="text" id="input-website" placeholder="Ej. tuweb.com">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="input-instagram">Instagram</label>
+                                        <input type="text" id="input-instagram" placeholder="Ej. @usuario">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="input-portfolio">Enlace del Portfolio (Código QR)</label>
+                                    <input type="text" id="input-portfolio" placeholder="Ej. https://portfolio.ejemplo.com">
+                                </div>
+                                <div class="form-group">
+                                    <label>Foto de Perfil</label>
+                                    <div class="avatar-upload-wrapper">
+                                        <div class="avatar-preview-container">
+                                            <i class="fa-solid fa-user"></i>
+                                            <img id="avatar-preview-img" alt="Vista previa de la foto de perfil" style="display: none;">
+                                        </div>
+                                        <div class="avatar-upload-actions">
+                                            <label class="btn btn-secondary-outline" for="input-avatar">
+                                                <i class="fa-solid fa-image"></i> Cambiar foto
+                                            </label>
+                                            <input type="file" id="input-avatar" accept="image/*" style="display: none;">
+                                            <button type="button" class="btn btn-secondary-outline" id="btn-remove-avatar">
+                                                <i class="fa-solid fa-trash"></i> Quitar foto
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="form-group" style="margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 1rem;">
+                                    <label style="font-size: 0.75rem; color: var(--primary); font-weight: 700; text-transform: none; display: flex; align-items: center; gap: 0.4rem;">
+                                        <i class="fa-solid fa-crop-simple"></i> Encuadre y Zoom de Foto
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    <label for="range-avatar-zoom">Zoom de Imagen (<span id="val-avatar-zoom">1.0</span>x)</label>
+                                    <input type="range" id="range-avatar-zoom" min="0.5" max="3.0" step="0.05" value="1.0">
+                                </div>
+                                <div class="form-grid-2">
+                                    <div class="form-group">
+                                        <label for="range-avatar-x">Desplazamiento X (<span id="val-avatar-x">50</span>%)</label>
+                                        <input type="range" id="range-avatar-x" min="0" max="100" step="1" value="50">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="range-avatar-y">Desplazamiento Y (<span id="val-avatar-y">50</span>%)</label>
+                                        <input type="range" id="range-avatar-y" min="0" max="100" step="1" value="50">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="select-avatar-fit">Modo de Ajuste</label>
+                                    <select id="select-avatar-fit">
+                                        <option value="cover">Rellenar (Cover - Recomendado)</option>
+                                        <option value="contain">Ajustar (Contain)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Profile Description -->
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-address-card"></i> Perfil Profesional</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="form-group">
+                                    <label for="input-profile">Resumen Ejecutivo</label>
+                                    <textarea id="input-profile" rows="5" placeholder="Escribe un resumen sobre ti..."></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Experience -->
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-briefcase"></i> Experiencia Laboral</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div id="experience-list" class="repeater-list">
+                                    <!-- Dynamic Experience Items -->
+                                </div>
+                                <button class="btn btn-secondary-outline btn-full" id="btn-add-experience">
+                                    <i class="fa-solid fa-plus"></i> Agregar Experiencia
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Education -->
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-graduation-cap"></i> Formación</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div id="education-list" class="repeater-list">
+                                    <!-- Dynamic Education Items -->
+                                </div>
+                                <button class="btn btn-secondary-outline btn-full" id="btn-add-education">
+                                    <i class="fa-solid fa-plus"></i> Agregar Formación
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Competencies / Skills -->
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-screwdriver-wrench"></i> Competencias</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div id="skills-list" class="repeater-list">
+                                    <!-- Dynamic Skills Items -->
+                                </div>
+                                <button class="btn btn-secondary-outline btn-full" id="btn-add-skill">
+                                    <i class="fa-solid fa-plus"></i> Agregar Competencia
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Aptitudes -->
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-heart"></i> Aptitudes</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div id="aptitudes-list" class="repeater-list">
+                                    <!-- Dynamic Aptitudes -->
+                                </div>
+                                <button class="btn btn-secondary-outline btn-full" id="btn-add-aptitude">
+                                    <i class="fa-solid fa-plus"></i> Agregar Aptitud
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Design Tab -->
+                    <div class="tab-content" id="tab-design">
+                        <!-- Templates -->
+                        <div class="accordion-item expanded">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-table-columns"></i> Plantillas</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="template-grid">
+                                    <div class="template-option active" data-template="split-left">
+                                        <div class="tmpl-preview split-l">
+                                            <div class="tmpl-side"></div>
+                                            <div class="tmpl-body"></div>
+                                        </div>
+                                        <span>2 Columnas (Izq)</span>
+                                    </div>
+                                    <div class="template-option" data-template="split-right">
+                                        <div class="tmpl-preview split-r">
+                                            <div class="tmpl-body"></div>
+                                            <div class="tmpl-side"></div>
+                                        </div>
+                                        <span>2 Columnas (Der)</span>
+                                    </div>
+                                    <div class="template-option" data-template="modern-single">
+                                        <div class="tmpl-preview single-col">
+                                            <div class="tmpl-header"></div>
+                                            <div class="tmpl-body"></div>
+                                        </div>
+                                        <span>Clásico Minimalista</span>
+                                    </div>
+                                    <div class="template-option" data-template="creative-grid">
+                                        <div class="tmpl-preview creative-g">
+                                            <div class="tmpl-header"></div>
+                                            <div class="tmpl-grid-cols">
+                                                <div class="tmpl-col-1"></div>
+                                                <div class="tmpl-col-2"></div>
+                                            </div>
+                                        </div>
+                                        <span>Moderno Grid</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Colors and Theme -->
+                        <div class="accordion-item expanded">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-palette"></i> Temas y Colores</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="theme-presets">
+                                    <label>Ajustes Preestablecidos</label>
+                                    <div class="theme-grid">
+                                        <div class="theme-preset active" data-theme="navy" style="--t-primary: #1e3a8a; --t-secondary: #0ea5e9;">
+                                            <div class="theme-colors">
+                                                <span class="color-dot block-p"></span>
+                                                <span class="color-dot block-s"></span>
+                                            </div>
+                                            <span>Azul Marino</span>
+                                        </div>
+                                        <div class="theme-preset" data-theme="emerald" style="--t-primary: #064e3b; --t-secondary: #10b981;">
+                                            <div class="theme-colors">
+                                                <span class="color-dot block-p"></span>
+                                                <span class="color-dot block-s"></span>
+                                            </div>
+                                            <span>Esmeralda</span>
+                                        </div>
+                                        <div class="theme-preset" data-theme="purple" style="--t-primary: #4c1d95; --t-secondary: #8b5cf6;">
+                                            <div class="theme-colors">
+                                                <span class="color-dot block-p"></span>
+                                                <span class="color-dot block-s"></span>
+                                            </div>
+                                            <span>Violeta</span>
+                                        </div>
+                                        <div class="theme-preset" data-theme="charcoal" style="--t-primary: #1f2937; --t-secondary: #4b5563;">
+                                            <div class="theme-colors">
+                                                <span class="color-dot block-p"></span>
+                                                <span class="color-dot block-s"></span>
+                                            </div>
+                                            <span>Carbono</span>
+                                        </div>
+                                        <div class="theme-preset" data-theme="warm" style="--t-primary: #7c2d12; --t-secondary: #f97316;">
+                                            <div class="theme-colors">
+                                                <span class="color-dot block-p"></span>
+                                                <span class="color-dot block-s"></span>
+                                            </div>
+                                            <span>Terracota</span>
+                                        </div>
+                                        <div class="theme-preset" data-theme="custom" style="--t-primary: #3b82f6; --t-secondary: #f43f5e;">
+                                            <div class="theme-colors">
+                                                <i class="fa-solid fa-sliders"></i>
+                                            </div>
+                                            <span>Personalizado</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="custom-color-controls" style="display: none; margin-top: 1rem;">
+                                    <div class="form-grid-2">
+                                        <div class="form-group">
+                                            <label for="color-primary">Color Principal</label>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" id="color-primary" value="#1e3a8a">
+                                                <input type="text" id="color-primary-text" value="#1e3a8a">
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="color-secondary">Color Secundario</label>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" id="color-secondary" value="#0ea5e9">
+                                                <input type="text" id="color-secondary-text" value="#0ea5e9">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="form-grid-2" style="margin-top: 0.5rem;">
+                                        <div class="form-group">
+                                            <label for="color-sidebar-bg">Fondo Barra Lat. / Cabecera</label>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" id="color-sidebar-bg" value="#f8fafc">
+                                                <input type="text" id="color-sidebar-bg-text" value="#f8fafc">
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="color-text-main">Color de Texto CV</label>
+                                            <div class="color-picker-wrapper">
+                                                <input type="color" id="color-text-main" value="#1e293b">
+                                                <input type="text" id="color-text-main-text" value="#1e293b">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Typography & Layout Options -->
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-font"></i> Tipografía y Espaciado</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="form-group">
+                                    <label for="select-font">Familia Tipográfica</label>
+                                    <select id="select-font">
+                                        <option value="Outfit">Outfit (Moderna, Redondeada)</option>
+                                        <option value="Inter">Inter (Limpia, Profesional)</option>
+                                        <option value="Montserrat">Montserrat (Geométrica)</option>
+                                        <option value="Playfair Display">Playfair Display (Elegante Serif)</option>
+                                        <option value="Lora">Lora (Literaria, Tradicional)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="range-font-scale">Tamaño de Texto General (<span id="val-font-scale">1.0</span>)</label>
+                                    <input type="range" id="range-font-scale" min="0.8" max="1.3" step="0.05" value="1.0">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="range-spacing-scale">Espaciado General (<span id="val-spacing-scale">1.0</span>)</label>
+                                    <input type="range" id="range-spacing-scale" min="0.6" max="1.5" step="0.05" value="1.0">
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="range-margins">Márgenes de Página (<span id="val-margins">8</span>mm)</label>
+                                    <input type="range" id="range-margins" min="4" max="24" step="1" value="8">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Extras & Graphics Tab -->
+                    <div class="tab-content" id="tab-extras">
+                        <div class="accordion-item expanded">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-circle-check"></i> Elementos Visibles</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="toggle-group">
+                                    <div class="toggle-control">
+                                        <label for="toggle-photo">Mostrar Foto de Perfil</label>
+                                        <div class="switch">
+                                            <input type="checkbox" id="toggle-photo" checked>
+                                            <span class="slider round"></span>
+                                        </div>
+                                    </div>
+                                    <div class="toggle-control">
+                                        <label for="toggle-skills-rating">Mostrar Barras de Nivel</label>
+                                        <div class="switch">
+                                            <input type="checkbox" id="toggle-skills-rating" checked>
+                                            <span class="slider round"></span>
+                                        </div>
+                                    </div>
+                                    <div class="toggle-control">
+                                        <label for="toggle-aptitude-bullets">Mostrar Iconos en Aptitudes</label>
+                                        <div class="switch">
+                                            <input type="checkbox" id="toggle-aptitude-bullets" checked>
+                                            <span class="slider round"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item expanded">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-chart-simple"></i> Gráficos e Indicadores</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <p class="tab-info-text">
+                                    Agrega gráficos interactivos para representar tus fortalezas de forma visual.
+                                </p>
+                                <div class="form-group">
+                                    <label for="select-chart-type">Tipo de Gráfico</label>
+                                    <select id="select-chart-type">
+                                        <option value="none">Sin gráfico</option>
+                                        <option value="radar">Gráfico de Radar (Áreas de Enfoque)</option>
+                                        <option value="radial-progress">Progreso Circular (Fuerza Clave)</option>
+                                        <option value="timeline">Cronograma Visual (Línea de Tiempo)</option>
+                                    </select>
+                                </div>
+
+                                <div id="chart-settings-radar" style="display: none;" class="chart-settings-block">
+                                    <h4>Datos de Radar (Hasta 5 categorías)</h4>
+                                    <div class="form-group">
+                                        <label>Categoría 1 / Valor (1-10)</label>
+                                        <div class="form-grid-2">
+                                            <input type="text" id="radar-label-1" value="Software">
+                                            <input type="number" id="radar-val-1" min="1" max="10" value="9">
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Categoría 2 / Valor (1-10)</label>
+                                        <div class="form-grid-2">
+                                            <input type="text" id="radar-label-2" value="Diseño 3D">
+                                            <input type="number" id="radar-val-2" min="1" max="10" value="10">
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Categoría 3 / Valor (1-10)</label>
+                                        <div class="form-grid-2">
+                                            <input type="text" id="radar-label-3" value="Impresión 3D">
+                                            <input type="number" id="radar-val-3" min="1" max="10" value="9">
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Categoría 4 / Valor (1-10)</label>
+                                        <div class="form-grid-2">
+                                            <input type="text" id="radar-label-4" value="Electrónica">
+                                            <input type="number" id="radar-val-4" min="1" max="10" value="7">
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Categoría 5 / Valor (1-10)</label>
+                                        <div class="form-grid-2">
+                                            <input type="text" id="radar-label-5" value="IA / TI">
+                                            <input type="number" id="radar-val-5" min="1" max="10" value="9">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div id="chart-settings-radial" style="display: none;" class="chart-settings-block">
+                                    <h4>Progreso Circular</h4>
+                                    <div class="form-group">
+                                        <label for="radial-label">Texto Central (Ej. 3D Specialist)</label>
+                                        <input type="text" id="radial-label" value="Digital Fabricator">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="radial-percent">Porcentaje (0-100)</label>
+                                        <input type="range" id="radial-percent" min="10" max="100" step="5" value="95">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="accordion-item">
+                            <div class="accordion-header">
+                                <span><i class="fa-solid fa-shapes"></i> Elementos Decorativos</span>
+                                <i class="fa-solid fa-chevron-down toggle-icon"></i>
+                            </div>
+                            <div class="accordion-body">
+                                <div class="form-group">
+                                    <label for="select-divider">Estilo de Separador de Secciones</label>
+                                    <select id="select-divider">
+                                        <option value="solid">Línea Sólida Fina</option>
+                                        <option value="thick">Línea Sólida Gruesa Accent</option>
+                                        <option value="double">Línea Doble Decorativa</option>
+                                        <option value="none">Sin Línea</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="select-avatar-shape">Forma de la Foto de Perfil</label>
+                                    <select id="select-avatar-shape">
+                                        <option value="circle">Circular</option>
+                                        <option value="squircle">Squircle (Esquinas Suaves)</option>
+                                        <option value="square">Cuadrado Perfecto</option>
+                                        <option value="hexagon">Hexágono Geométrico</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="toggle-header-wave">Elemento de Fondo en Cabecera (Onda)</label>
+                                    <div class="switch">
+                                        <input type="checkbox" id="toggle-header-wave" checked>
+                                        <span class="slider round"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Preview Canvas Area (Right) -->
+            <section class="preview-area">
+                <div class="canvas-toolbar">
+                    <div class="canvas-status">
+                        <span class="pulse-indicator"></span> Vista Previa Interactiva (Doble Click para Editar Texto)
+                    </div>
+                    <div class="zoom-controls">
+                        <button class="btn-zoom" id="btn-zoom-out" title="Alejar"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                        <span class="zoom-percentage" id="zoom-value">100%</span>
+                        <button class="btn-zoom" id="btn-zoom-in" title="Acercar"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                        <button class="btn-zoom" id="btn-zoom-reset" title="Restablecer"><i class="fa-solid fa-rotate-right"></i></button>
+                    </div>
+                </div>
+
+                <!-- Simulated Paper Wrapper -->
+                <div class="paper-viewport" id="paper-viewport">
+                    <div class="paper-canvas split-left" id="paper-canvas" style="font-family: 'Outfit';">
+                        <!-- Dynamic structures will be injected here by app.js -->
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Alert / Notification Toast -->
+    <div id="toast" class="toast">
+        <i class="fa-solid fa-info-circle toast-icon"></i>
+        <span class="toast-message">Guardado con éxito</span>
+    </div>
+
+    <!-- html2pdf Library CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Main Script -->
+    <script src="app.js?v=1.0-product"></script>
+</body>
+</html>

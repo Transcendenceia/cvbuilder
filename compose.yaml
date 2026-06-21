@@ -1,0 +1,18 @@
+services:
+  cvbuilder:
+    build:
+      context: .
+    image: cvbuilder:local
+    container_name: cvbuilder
+    restart: unless-stopped
+    ports:
+      - "${CVBUILDER_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
