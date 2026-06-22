@@ -4,6 +4,7 @@ node_modules
 npm-debug.log
 pnpm-lock.yaml
 dist
+release
 coverage
 .DS_Store
 *.local

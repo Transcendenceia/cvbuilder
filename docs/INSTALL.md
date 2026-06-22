@@ -34,6 +34,47 @@ cd public
 python3 -m http.server 8080
 ```
 
+## Option 4: Desktop App
+
+Installable desktop builds are generated with Electron and electron-builder.
+
+Requirements:
+
+- Node.js 22 or newer
+- pnpm through Corepack
+
+```bash
+git clone https://github.com/Transcendenceia/cvbuilder.git
+cd cvbuilder
+corepack enable
+pnpm install
+pnpm vendor:sync
+pnpm icons:generate
+pnpm check
+```
+
+Build for the current OS:
+
+```bash
+pnpm dist
+```
+
+Build platform-specific packages:
+
+```bash
+pnpm dist:win
+pnpm dist:mac
+pnpm dist:linux
+```
+
+Artifacts are written to `release/`:
+
+- Windows: `CVBuilder Setup <version>.exe`
+- macOS: `.dmg` and `.zip`
+- Linux: `.AppImage` and `.deb`
+
+Unsigned Windows and macOS builds may show operating-system trust warnings until you sign them with your own certificate or Apple Developer ID.
+
 ## Reverse Proxy Example: Caddy
 
 ```caddyfile

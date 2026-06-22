@@ -4,12 +4,88 @@
   "private": true,
   "description": "Static CV builder for designing and exporting professional resumes as PDF.",
   "type": "module",
+  "main": "electron/main.cjs",
+  "desktopName": "CVBuilder.desktop",
+  "author": {
+    "name": "Transcendenceia",
+    "email": "contact@transcendenceia.net",
+    "url": "https://github.com/Transcendenceia"
+  },
+  "homepage": "https://github.com/Transcendenceia/cvbuilder",
+  "packageManager": "pnpm@10.28.2",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "preview": "vite preview --host 0.0.0.0",
-    "check": "node --check public/app.js"
+    "desktop": "electron .",
+    "desktop:dev": "electron .",
+    "dist": "electron-builder",
+    "dist:dir": "electron-builder --dir",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:mac": "electron-builder --mac dmg zip",
+    "dist:win": "electron-builder --win nsis",
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "vendor:sync": "node scripts/sync-vendor-assets.mjs",
+    "check": "node --check public/app.js && node --check electron/main.cjs && node --check scripts/generate-icons.mjs && node --check scripts/sync-vendor-assets.mjs"
+  },
+  "build": {
+    "appId": "net.transcendenceia.cvbuilder",
+    "productName": "CVBuilder",
+    "copyright": "Copyright © 2026 Transcendenceia",
+    "asar": true,
+    "icon": "build/icon.png",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "public/**/*",
+      "README.md",
+      "LICENSE",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CVBuilder"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "linux": {
+      "category": "Office",
+      "executableName": "cvbuilder",
+      "maintainer": "Transcendenceia <contact@transcendenceia.net>",
+      "synopsis": "Professional CV builder",
+      "description": "Design, edit and export professional resumes as optimized PDFs.",
+      "syncDesktopName": true,
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
   },
   "devDependencies": {
+    "@fortawesome/fontawesome-free": "^7.2.0",
+    "electron": "^42.4.1",
+    "electron-builder": "^26.15.3",
+    "html2pdf.js": "^0.14.0",
     "vite": "^7.2.7"
   },
   "engines": {
