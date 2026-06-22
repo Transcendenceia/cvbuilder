@@ -88,6 +88,15 @@ const STORAGE_KEYS = {
     design: "curriculum_studio_design",
     migration: "curriculum_studio_migration"
 };
+const PDF_MAX_EXPORT_BYTES = 5 * 1024 * 1024;
+const PDF_EXPORT_PROFILES = [
+    { scale: 3, quality: 0.94 },
+    { scale: 2.6, quality: 0.9 },
+    { scale: 2.25, quality: 0.86 },
+    { scale: 2, quality: 0.82 },
+    { scale: 1.75, quality: 0.78 },
+    { scale: 1.5, quality: 0.72 }
+];
 
 // Global State
 let state = {
@@ -1145,56 +1154,11 @@ function mountAvatarExportCanvases(root, scale) {
     };
 }
 
-// PDF Export via html2pdf
-// ----------------------------------------------------
-async function exportCVToPDF() {
-    const element = document.getElementById("paper-canvas");
-    if (!element) return;
-
-    showToast("Generando PDF de alta calidad...");
-
-    // Disable contenteditable attributes to avoid browser handles on PDF
-    const editables = element.querySelectorAll('[contenteditable="true"]');
-    editables.forEach(el => el.setAttribute("contenteditable", "false"));
-
-    // Save original styles to restore them later
-    const originalTransform = element.style.transform;
-    const originalBoxShadow = element.style.boxShadow;
-    const originalTransition = element.style.transition;
-    
-    // To prevent html2canvas from cropping the image when scrolled,
-    // we temporarily make the viewport fully visible and unconstrained.
-    const viewport = document.getElementById("paper-viewport");
-    const originalOverflow = viewport ? viewport.style.overflow : "";
-    const originalHeight = viewport ? viewport.style.height : "";
-    const originalPadding = viewport ? viewport.style.padding : "";
-    const originalJustifyContent = viewport ? viewport.style.justifyContent : "";
-    const originalAlignItems = viewport ? viewport.style.alignItems : "";
-    
-    if (viewport) {
-        viewport.style.overflow = "visible";
-        viewport.style.height = "auto";
-        // Remove padding to eliminate extra white margins in html2canvas screenshot
-        viewport.style.padding = "0";
-        viewport.style.justifyContent = "flex-start";
-        viewport.style.alignItems = "flex-start";
-    }
-
-    // Temporarily reset styles for clean PDF capture
-    element.style.transition = "none";
-    element.style.transform = "none";
-    element.style.boxShadow = "none";
-
-    const name = state.cv.personal.name || "Curriculum";
-    const filename = `${name.toLowerCase().replace(/\\s+/g, '_')}_cv.pdf`;
-    const canvasScale = Math.min(6, Math.max(4, window.devicePixelRatio * 4 || 4));
-    let avatarExportImages = [];
-    let restoreAvatarExportCanvases = () => {};
-
-    const opt = {
+function buildPdfOptions(filename, profile, avatarExportImages) {
+    return {
         margin: 0,
         filename: filename,
-        image: { type: "png", quality: 1.0 },
+        image: { type: "jpeg", quality: profile.quality },
         enableLinks: true, // Make <a> tags clickable in the PDF
         pagebreak: {
             mode: ['css', 'legacy'],
@@ -1209,8 +1173,8 @@ async function exportCVToPDF() {
                 '.cv-header-group'
             ]
         },
-        html2canvas: { 
-            scale: canvasScale,
+        html2canvas: {
+            scale: profile.scale,
             useCORS: true,
             allowTaint: true,
             backgroundColor: "#ffffff",
@@ -1247,32 +1211,122 @@ async function exportCVToPDF() {
                 });
             }
         },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait", compress: true }
     };
+}
+
+async function createPdfBlobForProfile(element, filename, profile) {
+    let restoreAvatarExportCanvases = () => {};
+
+    try {
+        const avatarExportImages = prepareAvatarExportImages(element, profile.scale);
+        restoreAvatarExportCanvases = mountAvatarExportCanvases(element, profile.scale);
+        const opt = buildPdfOptions(filename, profile, avatarExportImages);
+
+        return await html2pdf().set(opt).from(element).toPdf().outputPdf("blob");
+    } finally {
+        restoreAvatarExportCanvases();
+    }
+}
+
+async function createOptimizedPdfBlob(element, filename) {
+    let smallestResult = null;
+
+    for (const profile of PDF_EXPORT_PROFILES) {
+        const blob = await createPdfBlobForProfile(element, filename, profile);
+        const result = { blob, profile };
+
+        if (!smallestResult || blob.size < smallestResult.blob.size) {
+            smallestResult = result;
+        }
+
+        if (blob.size <= PDF_MAX_EXPORT_BYTES) {
+            return { ...result, isWithinTarget: true };
+        }
+
+        showToast("Optimizando PDF para bajarlo de 5 MB...");
+    }
+
+    return { ...smallestResult, isWithinTarget: false };
+}
+
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const downloadAnchor = document.createElement("a");
+
+    downloadAnchor.href = url;
+    downloadAnchor.download = filename;
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function formatFileSize(bytes) {
+    if (bytes < 1024 * 1024) {
+        return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// PDF Export via html2pdf
+// ----------------------------------------------------
+async function exportCVToPDF() {
+    const element = document.getElementById("paper-canvas");
+    if (!element) return;
+
+    showToast("Generando PDF de alta calidad...");
+
+    // Disable contenteditable attributes to avoid browser handles on PDF
+    const editables = element.querySelectorAll('[contenteditable="true"]');
+    editables.forEach(el => el.setAttribute("contenteditable", "false"));
+
+    // Save original styles to restore them later
+    const originalTransform = element.style.transform;
+    const originalBoxShadow = element.style.boxShadow;
+    const originalTransition = element.style.transition;
+
+    // To prevent html2canvas from cropping the image when scrolled,
+    // we temporarily make the viewport fully visible and unconstrained.
+    const viewport = document.getElementById("paper-viewport");
+    const originalOverflow = viewport ? viewport.style.overflow : "";
+    const originalHeight = viewport ? viewport.style.height : "";
+    const originalPadding = viewport ? viewport.style.padding : "";
+    const originalJustifyContent = viewport ? viewport.style.justifyContent : "";
+    const originalAlignItems = viewport ? viewport.style.alignItems : "";
+
+    if (viewport) {
+        viewport.style.overflow = "visible";
+        viewport.style.height = "auto";
+        // Remove padding to eliminate extra white margins in html2canvas screenshot
+        viewport.style.padding = "0";
+        viewport.style.justifyContent = "flex-start";
+        viewport.style.alignItems = "flex-start";
+    }
+
+    // Temporarily reset styles for clean PDF capture
+    element.style.transition = "none";
+    element.style.transform = "none";
+    element.style.boxShadow = "none";
+
+    const name = state.cv.personal.name || "Curriculum";
+    const filename = `${name.toLowerCase().replace(/\s+/g, '_')}_cv.pdf`;
 
     try {
         await waitForExportImages(element);
-        avatarExportImages = prepareAvatarExportImages(element, canvasScale);
-        restoreAvatarExportCanvases = mountAvatarExportCanvases(element, canvasScale);
-        await html2pdf().set(opt).from(element).save();
-        // Restore original state
-        restoreAvatarExportCanvases();
-        if (viewport) {
-            viewport.style.overflow = originalOverflow;
-            viewport.style.height = originalHeight;
-            viewport.style.padding = originalPadding;
-            viewport.style.justifyContent = originalJustifyContent;
-            viewport.style.alignItems = originalAlignItems;
+        const result = await createOptimizedPdfBlob(element, filename);
+        downloadBlob(result.blob, filename);
+
+        if (result.isWithinTarget) {
+            showToast(`¡PDF generado: ${formatFileSize(result.blob.size)}!`);
+        } else {
+            showToast(`PDF generado en ${formatFileSize(result.blob.size)}; no fue posible bajarlo de 5 MB sin degradarlo más.`, true);
         }
-        element.style.transition = originalTransition;
-        element.style.transform = originalTransform;
-        element.style.boxShadow = originalBoxShadow;
-        editables.forEach(el => el.setAttribute("contenteditable", "true"));
-        showToast("¡PDF generado y descargado con éxito!");
     } catch (err) {
         console.error("PDF export error:", err);
-        // Restore original state even on error
-        restoreAvatarExportCanvases();
+        showToast("Error al exportar a PDF", true);
+    } finally {
         if (viewport) {
             viewport.style.overflow = originalOverflow;
             viewport.style.height = originalHeight;
@@ -1284,7 +1338,6 @@ async function exportCVToPDF() {
         element.style.transform = originalTransform;
         element.style.boxShadow = originalBoxShadow;
         editables.forEach(el => el.setAttribute("contenteditable", "true"));
-        showToast("Error al exportar a PDF", true);
     }
 }
 
