@@ -9,7 +9,7 @@
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
     <!-- Stylesheet -->
-    <link rel="stylesheet" href="styles.css?v=1.0-product">
+    <link rel="stylesheet" href="styles.css?v=1.4-scrollable-editor">
     <!-- Global JS Error Visual Catcher -->
     <script>
         window.onerror = function(message, source, lineno, colno, error) {
@@ -75,8 +75,20 @@
                     <i class="fa-solid fa-file-code"></i> <span>Respaldar</span>
                 </button>
 
-                <button class="btn btn-secondary" id="btn-save-local" title="Guardar en el navegador">
-                    <i class="fa-solid fa-floppy-disk"></i> <span>Guardar Borrador</span>
+                <button class="btn btn-secondary" id="btn-save-local" title="Guardar borrador en este navegador">
+                    <i class="fa-solid fa-hard-drive"></i> <span>Local</span>
+                </button>
+
+                <button class="btn btn-secondary" id="btn-version-manager" title="Administrar versiones guardadas en el host">
+                    <i class="fa-solid fa-folder-open"></i> <span>Versiones</span>
+                </button>
+
+                <button class="btn btn-secondary" id="btn-save-quick" title="Guardar rápido en Cloud">
+                    <i class="fa-solid fa-floppy-disk"></i> <span>Guardar</span>
+                </button>
+
+                <button class="btn btn-secondary" id="btn-account" title="Cuenta actual">
+                    <i class="fa-solid fa-user-lock"></i> <span id="account-label">Acceso</span>
                 </button>
 
                 <button class="btn btn-primary btn-glow" id="btn-export-pdf" title="Exportar a PDF">
@@ -227,7 +239,7 @@
                         </div>
 
                         <!-- Education -->
-                        <div class="accordion-item">
+                        <div class="accordion-item" id="education-editor-section">
                             <div class="accordion-header">
                                 <span><i class="fa-solid fa-graduation-cap"></i> Formación</span>
                                 <i class="fa-solid fa-chevron-down toggle-icon"></i>
@@ -620,9 +632,138 @@
         <span class="toast-message">Guardado con éxito</span>
     </div>
 
+    <!-- Access Manager -->
+    <div id="auth-modal" class="modal-overlay" aria-hidden="true">
+        <div class="auth-manager" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+            <div class="version-manager-header">
+                <div>
+                    <h2 id="auth-title">Acceso a CVBuilder</h2>
+                    <p id="auth-subtitle">Inicia sesión para usar versiones Cloud privadas.</p>
+                </div>
+                <button type="button" class="icon-btn" id="btn-auth-close" title="Cerrar">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="auth-user-card" id="auth-user-card" style="display: none;">
+                <span class="version-details-label">Sesión actual</span>
+                <strong id="auth-current-user">Usuario</strong>
+                <button type="button" class="btn btn-danger-outline" id="btn-auth-logout">
+                    <i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión
+                </button>
+            </div>
+
+            <div class="auth-admin-panel" id="auth-admin-panel" style="display: none;">
+                <div class="version-details-header">
+                    <span class="version-details-label">Usuarios</span>
+                    <strong>Accesos del host</strong>
+                </div>
+                <div class="version-list compact" id="auth-users-list"></div>
+                <form id="auth-create-user-form" class="auth-form">
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label for="input-new-user">Usuario</label>
+                            <input type="text" id="input-new-user" autocomplete="off" placeholder="usuario">
+                        </div>
+                        <div class="form-group">
+                            <label for="input-new-display-name">Nombre</label>
+                            <input type="text" id="input-new-display-name" autocomplete="off" placeholder="Nombre visible">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="input-new-password">Contraseña inicial</label>
+                        <input type="password" id="input-new-password" autocomplete="new-password" placeholder="Mínimo 8 caracteres">
+                    </div>
+                    <button type="submit" class="btn btn-secondary btn-full">
+                        <i class="fa-solid fa-user-plus"></i> Crear usuario
+                    </button>
+                </form>
+            </div>
+
+            <div class="auth-mode-tabs" id="auth-mode-tabs">
+                <button type="button" class="auth-mode-btn active" data-auth-mode="login">Entrar</button>
+                <button type="button" class="auth-mode-btn" data-auth-mode="register">Registrarse</button>
+            </div>
+
+            <form id="auth-form" class="auth-form">
+                <div class="form-group">
+                    <label for="input-auth-username">Usuario</label>
+                    <input type="text" id="input-auth-username" autocomplete="username" placeholder="marlon">
+                </div>
+                <div class="form-group" id="auth-display-name-group" style="display: none;">
+                    <label for="input-auth-display-name">Nombre visible</label>
+                    <input type="text" id="input-auth-display-name" autocomplete="name" placeholder="Nombre visible">
+                </div>
+                <div class="form-group">
+                    <label for="input-auth-password">Contraseña</label>
+                    <input type="password" id="input-auth-password" autocomplete="current-password" placeholder="Mínimo 8 caracteres">
+                </div>
+                <button type="submit" class="btn btn-primary btn-full" id="btn-auth-submit">
+                    <i class="fa-solid fa-right-to-bracket"></i> Entrar
+                </button>
+            </form>
+            <div class="version-manager-message" id="auth-message"></div>
+        </div>
+    </div>
+
+    <!-- Host Versions Manager -->
+    <div id="version-manager-modal" class="modal-overlay" aria-hidden="true">
+        <div class="version-manager" role="dialog" aria-modal="true" aria-labelledby="version-manager-title">
+            <div class="version-manager-header">
+                <div>
+                    <h2 id="version-manager-title">Versiones Cloud</h2>
+                    <p>Curriculums guardados en este host</p>
+                </div>
+                <button type="button" class="icon-btn" id="btn-version-manager-close" title="Cerrar">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="version-manager-toolbar">
+                <div class="form-group version-name-field">
+                    <label for="input-version-name">Nombre de versión</label>
+                    <input type="text" id="input-version-name" placeholder="Ej. CV fotovoltaica - julio">
+                </div>
+                <button type="button" class="btn btn-primary" id="btn-version-save-new">
+                    <i class="fa-solid fa-file-circle-plus"></i> Guardar nueva
+                </button>
+            </div>
+
+            <div class="version-manager-body">
+                <div class="version-list" id="version-list">
+                    <div class="version-empty">Cargando versiones...</div>
+                </div>
+                <div class="version-details">
+                    <div class="version-details-header">
+                        <span class="version-details-label">Seleccionado</span>
+                        <strong id="version-selected-name">Ninguna versión seleccionada</strong>
+                    </div>
+                    <div class="version-details-meta" id="version-selected-meta">
+                        Selecciona una versión para cargarla, reemplazarla o eliminarla.
+                    </div>
+                    <div class="version-actions">
+                        <button type="button" class="btn btn-secondary" id="btn-version-load" disabled>
+                            <i class="fa-solid fa-file-import"></i> Cargar
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="btn-version-replace" disabled>
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Reemplazar
+                        </button>
+                        <button type="button" class="btn btn-secondary" id="btn-version-rename" disabled>
+                            <i class="fa-solid fa-pen-to-square"></i> Renombrar
+                        </button>
+                        <button type="button" class="btn btn-danger-outline" id="btn-version-delete" disabled>
+                            <i class="fa-solid fa-trash"></i> Eliminar
+                        </button>
+                    </div>
+                    <div class="version-manager-message" id="version-manager-message"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- html2pdf Library -->
     <script src="vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <!-- Main Script -->
-    <script src="app.js?v=1.0-product"></script>
+    <script src="app.js?v=2.0-user-workspaces"></script>
 </body>
 </html>

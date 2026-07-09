@@ -1,8 +1,11 @@
 # CVBuilder
 
-CVBuilder is a lightweight, self-hosted resume builder for creating polished CVs directly in the browser and exporting them as PDF.
+CVBuilder is a lightweight, self-hosted resume builder for creating polished CVs in the browser and exporting them as PDF.
 
-It is a static web app: no database, no backend, no account system, and no tracking. Drafts are stored locally in the user's browser.
+It can run in two modes:
+
+- Hosted mode: Node.js server with authenticated private Cloud versions.
+- Static mode: browser-only editor with local drafts and JSON import/export.
 
 ## Features
 
@@ -11,9 +14,10 @@ It is a static web app: no database, no backend, no account system, and no track
 - Profile photo upload with crop, zoom and positioning controls.
 - Editable sections for personal data, profile, experience, education, skills and aptitudes.
 - Multiple templates, themes, typography controls and layout options.
-- JSON import/export for backups and portability.
+- Local browser drafts plus JSON import/export.
+- Optional authenticated multi-user Cloud versions for self-hosted deployments.
 - Optional charts and visual indicators.
-- Docker-ready deployment with Nginx.
+- Docker-ready hosted deployment.
 - Installable desktop app builds for Windows, macOS and Linux.
 
 ## Quick Start
@@ -23,36 +27,38 @@ It is a static web app: no database, no backend, no account system, and no track
 ```bash
 git clone https://github.com/Transcendenceia/cvbuilder.git
 cd cvbuilder
+CVBUILDER_ADMIN_USER=admin \
+CVBUILDER_ADMIN_PASSWORD='change-this-password' \
 docker compose up -d --build
 ```
 
 Open:
 
 ```text
-http://localhost:8080
+http://localhost:8766
 ```
 
 Change the published port:
 
 ```bash
-CVBUILDER_PORT=8766 docker compose up -d --build
+CVBUILDER_PORT=3000 docker compose up -d --build
 ```
 
-### Docker
+### Local Hosted Server
 
 ```bash
-docker build -t cvbuilder:local .
-docker run --rm -p 8080:8080 cvbuilder:local
+corepack enable
+pnpm install
+CVBUILDER_DATA_DIR=.cvbuilder-data pnpm start:host
 ```
 
+Open `http://localhost:8766`.
+
+### Static Hosting
+
+Upload the contents of `public/` to any static web server. Static mode does not include accounts or Cloud versions; users can save browser-local drafts and export/import JSON backups.
+
 ### Local Development
-
-Requirements:
-
-- Node.js 22 or newer
-- pnpm
-
-Using pnpm:
 
 ```bash
 corepack enable
@@ -61,15 +67,13 @@ pnpm vendor:sync
 pnpm dev
 ```
 
-Run the basic syntax check:
+Run validation:
 
 ```bash
 pnpm check
 ```
 
-### Desktop App
-
-CVBuilder can also be packaged as a desktop app with Electron.
+## Desktop App
 
 Run it locally:
 
@@ -86,51 +90,51 @@ pnpm dist
 Platform-specific builds:
 
 ```bash
-pnpm dist:win     # Windows NSIS installer
-pnpm dist:mac     # macOS DMG and ZIP
-pnpm dist:linux   # Linux AppImage and deb
+pnpm dist:win
+pnpm dist:mac
+pnpm dist:linux
 ```
 
 Generated desktop artifacts are written to `release/`.
 
-GitHub Actions builds Windows, macOS and Linux artifacts on pushes, pull requests and manual runs. Tagged releases named `v*` also upload the generated installers to the GitHub release.
+## Data And Privacy
 
-## Deployment Notes
+Browser drafts are stored in `localStorage` under browser-local keys. Hosted Cloud versions are stored as JSON files under `CVBUILDER_DATA_DIR`, separated by authenticated user.
 
-CVBuilder is static. Any static host can serve the `public/` directory:
+Images uploaded into the editor are embedded in CV JSON snapshots as data URLs. Large images can make browser storage and hosted snapshots heavier, so optimized profile images are recommended.
 
-- Nginx
-- Caddy
-- Apache
-- GitHub Pages
-- Cloudflare Pages
-- Netlify
-- Vercel
-- Docker behind a reverse proxy
+Use **Respaldar** to export the current CV configuration as JSON. Use **Importar** to restore a JSON backup in another browser or deployment.
 
-For production, put it behind HTTPS if users will upload photos or export PDFs with remote assets.
+## Hosted Configuration
 
-## Data and Privacy
+On first visit, create the first administrator in the access screen. For unattended deployments, set:
 
-CVBuilder stores drafts in `localStorage` under browser-local keys. Nothing is sent to a server by default.
+```bash
+CVBUILDER_ADMIN_USER=admin
+CVBUILDER_ADMIN_PASSWORD='change-this-password'
+CVBUILDER_ADMIN_NAME='Admin'
+```
 
-Images uploaded into the editor are embedded in browser state as data URLs. Large images can make browser storage heavier, so optimized profile images are recommended.
+Useful environment variables:
 
-## Backup and Portability
-
-Use **Respaldar** to export the current CV configuration as JSON.
-
-Use **Importar** to restore a previous JSON backup in another browser or deployment.
+- `CVBUILDER_PORT`: HTTP port, default `8766` locally and `8080` in Docker.
+- `CVBUILDER_HOST`: bind host, default `0.0.0.0`.
+- `CVBUILDER_DATA_DIR`: stores users and per-user versions.
+- `CVBUILDER_COOKIE_SECURE`: set `1` when the app is served through HTTPS and the proxy does not set `X-Forwarded-Proto: https`.
+- `CVBUILDER_ALLOW_REGISTRATION`: set `1` to allow public self-registration. Default is closed registration.
+- `CVBUILDER_SESSION_TTL_MS`: session lifetime in milliseconds.
+- `CVBUILDER_MAX_BODY_BYTES`: maximum JSON snapshot size.
 
 ## Docker Security Defaults
 
-The provided Compose setup runs Nginx with:
+The provided Compose setup runs the Node host server with:
 
-- unprivileged Nginx image
-- read-only filesystem
+- non-root `node` user
+- persistent `/data` volume
+- read-only container filesystem
 - dropped Linux capabilities
 - `no-new-privileges`
-- tmpfs mounts only where Nginx needs runtime write space
+- healthcheck against `/api/health`
 
 ## Project Structure
 
@@ -148,10 +152,9 @@ The provided Compose setup runs Nginx with:
 │   └── icon.png
 ├── scripts/
 │   ├── generate-icons.mjs
+│   ├── smoke-host.mjs
 │   └── sync-vendor-assets.mjs
-├── deploy/
-│   └── nginx/
-│       └── default.conf
+├── server.mjs
 ├── Dockerfile
 ├── compose.yaml
 └── package.json
@@ -161,7 +164,7 @@ The provided Compose setup runs Nginx with:
 
 Edit `public/index.html`, `public/styles.css` and `public/app.js`.
 
-The default example data lives at the top of `public/app.js` in `DEFAULT_CV_DATA`.
+The starter example data lives at the top of `public/app.js` in `DEFAULT_CV_DATA`. Do not commit private CVs, phone numbers, credentials or live deployment config; import private CV JSON through the UI or seed it in the host data directory.
 
 ## License
 

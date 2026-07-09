@@ -14,8 +14,9 @@
   "homepage": "https://github.com/Transcendenceia/cvbuilder",
   "packageManager": "pnpm@10.28.2",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "preview": "vite preview --host 0.0.0.0",
+    "dev": "vite public --host 0.0.0.0",
+    "start:host": "node server.mjs",
+    "preview": "vite preview public --host 0.0.0.0",
     "desktop": "electron .",
     "desktop:dev": "electron .",
     "dist": "electron-builder",
@@ -25,7 +26,8 @@
     "dist:win": "electron-builder --win nsis",
     "icons:generate": "node scripts/generate-icons.mjs",
     "vendor:sync": "node scripts/sync-vendor-assets.mjs",
-    "check": "node --check public/app.js && node --check electron/main.cjs && node --check scripts/generate-icons.mjs && node --check scripts/sync-vendor-assets.mjs"
+    "test:host": "node scripts/smoke-host.mjs",
+    "check": "node --check public/app.js && node --check server.mjs && node --check electron/main.cjs && node --check scripts/generate-icons.mjs && node --check scripts/sync-vendor-assets.mjs && node --check scripts/smoke-host.mjs && pnpm test:host"
   },
   "build": {
     "appId": "net.transcendenceia.cvbuilder",
@@ -85,8 +87,9 @@
     "@fortawesome/fontawesome-free": "^7.2.0",
     "electron": "^42.4.1",
     "electron-builder": "^26.15.3",
+    "esbuild": "0.28.1",
     "html2pdf.js": "^0.14.0",
-    "vite": "^7.2.7"
+    "vite": "^8.1.4"
   },
   "engines": {
     "node": ">=22"

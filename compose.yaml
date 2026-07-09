@@ -6,13 +6,23 @@ services:
     container_name: cvbuilder
     restart: unless-stopped
     ports:
-      - "${CVBUILDER_PORT:-8080}:8080"
+      - "${CVBUILDER_PORT:-8766}:8080"
+    environment:
+      CVBUILDER_DATA_DIR: /data
+      CVBUILDER_COOKIE_SECURE: "${CVBUILDER_COOKIE_SECURE:-0}"
+      CVBUILDER_ALLOW_REGISTRATION: "${CVBUILDER_ALLOW_REGISTRATION:-0}"
+      CVBUILDER_ADMIN_USER: "${CVBUILDER_ADMIN_USER:-}"
+      CVBUILDER_ADMIN_PASSWORD: "${CVBUILDER_ADMIN_PASSWORD:-}"
+      CVBUILDER_ADMIN_NAME: "${CVBUILDER_ADMIN_NAME:-}"
+    volumes:
+      - cvbuilder-data:/data
     read_only: true
     tmpfs:
       - /tmp
-      - /var/cache/nginx
-      - /var/run
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+
+volumes:
+  cvbuilder-data:

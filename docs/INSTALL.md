@@ -5,10 +5,12 @@
 ```bash
 git clone https://github.com/Transcendenceia/cvbuilder.git
 cd cvbuilder
+CVBUILDER_ADMIN_USER=admin \
+CVBUILDER_ADMIN_PASSWORD='change-this-password' \
 docker compose up -d --build
 ```
 
-Open `http://localhost:8080`.
+Open `http://localhost:8766`.
 
 To use another host port:
 
@@ -20,10 +22,33 @@ CVBUILDER_PORT=3000 docker compose up -d --build
 
 ```bash
 docker build -t cvbuilder:local .
-docker run -d --name cvbuilder --restart unless-stopped -p 8080:8080 cvbuilder:local
+docker volume create cvbuilder-data
+docker run -d \
+  --name cvbuilder \
+  --restart unless-stopped \
+  -p 8766:8080 \
+  -e CVBUILDER_ADMIN_USER=admin \
+  -e CVBUILDER_ADMIN_PASSWORD='change-this-password' \
+  -v cvbuilder-data:/data \
+  cvbuilder:local
 ```
 
-## Option 3: Static Hosting
+## Option 3: Local Hosted Server
+
+Requirements:
+
+- Node.js 22 or newer
+- pnpm through Corepack
+
+```bash
+corepack enable
+pnpm install
+CVBUILDER_DATA_DIR=.cvbuilder-data pnpm start:host
+```
+
+Open `http://localhost:8766`.
+
+## Option 4: Static Hosting
 
 Upload the contents of `public/` to any static web server.
 
@@ -34,18 +59,13 @@ cd public
 python3 -m http.server 8080
 ```
 
-## Option 4: Desktop App
+Static hosting does not include accounts or Cloud versions.
+
+## Option 5: Desktop App
 
 Installable desktop builds are generated with Electron and electron-builder.
 
-Requirements:
-
-- Node.js 22 or newer
-- pnpm through Corepack
-
 ```bash
-git clone https://github.com/Transcendenceia/cvbuilder.git
-cd cvbuilder
 corepack enable
 pnpm install
 pnpm vendor:sync
@@ -79,9 +99,11 @@ Unsigned Windows and macOS builds may show operating-system trust warnings until
 
 ```caddyfile
 cvbuilder.example.com {
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:8766
 }
 ```
+
+If the proxy does not send `X-Forwarded-Proto: https`, set `CVBUILDER_COOKIE_SECURE=1`.
 
 ## Reverse Proxy Example: Nginx
 
@@ -91,8 +113,9 @@ server {
     server_name cvbuilder.example.com;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:8766;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
