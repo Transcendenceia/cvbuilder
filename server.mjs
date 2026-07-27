@@ -4,6 +4,7 @@ import { createReadStream } from "node:fs";
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AgentApiError, createAgentControl } from "./agent-control.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultPublicDir = path.join(__dirname, "public");
@@ -28,6 +29,7 @@ const securityHeaders = {
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "X-Frame-Options": "SAMEORIGIN"
 };
+const agentControl = createAgentControl({ dataDir, maxBodyBytes });
 
 const contentTypes = new Map([
     [".css", "text/css; charset=utf-8"],
@@ -515,8 +517,40 @@ async function handleApi(req, res, url) {
         return;
     }
 
+    if (url.pathname.startsWith("/api/agent/") && !url.pathname.startsWith("/api/agent/keys")) {
+        try {
+            const result = await agentControl.handleAgentRequest(req, url);
+            if (result) {
+                sendJson(res, result.status, result.body);
+                return;
+            }
+        } catch (error) {
+            if (error instanceof AgentApiError) {
+                sendJson(res, error.status, { error: error.code, message: error.message });
+                return;
+            }
+            throw error;
+        }
+    }
+
     const user = await requireUser(req, res);
     if (!user) return;
+
+    if (url.pathname.startsWith("/api/agent/keys")) {
+        try {
+            const result = await agentControl.manageKeys(req, url, user);
+            if (result) {
+                sendJson(res, result.status, result.body);
+                return;
+            }
+        } catch (error) {
+            if (error instanceof AgentApiError) {
+                sendJson(res, error.status, { error: error.code, message: error.message });
+                return;
+            }
+            throw error;
+        }
+    }
 
     if (url.pathname === "/api/users" && req.method === "GET") {
         if (!user.isAdmin) {

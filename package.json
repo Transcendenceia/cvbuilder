@@ -5,6 +5,9 @@
   "description": "Static CV builder for designing and exporting professional resumes as PDF.",
   "type": "module",
   "main": "electron/main.cjs",
+  "bin": {
+    "cvbuilder-mcp": "mcp-server.mjs"
+  },
   "desktopName": "CVBuilder.desktop",
   "author": {
     "name": "Transcendenceia",
@@ -16,6 +19,7 @@
   "scripts": {
     "dev": "vite public --host 0.0.0.0",
     "start:host": "node server.mjs",
+    "mcp": "node mcp-server.mjs",
     "preview": "vite preview public --host 0.0.0.0",
     "desktop": "electron .",
     "desktop:dev": "electron .",
@@ -27,7 +31,9 @@
     "icons:generate": "node scripts/generate-icons.mjs",
     "vendor:sync": "node scripts/sync-vendor-assets.mjs",
     "test:host": "node scripts/smoke-host.mjs",
-    "check": "node --check public/app.js && node --check server.mjs && node --check electron/main.cjs && node --check scripts/generate-icons.mjs && node --check scripts/sync-vendor-assets.mjs && node --check scripts/smoke-host.mjs && pnpm test:host"
+    "test:agent": "node scripts/smoke-agent.mjs",
+    "test:mcp": "node scripts/smoke-mcp.mjs",
+    "check": "node --check public/app.js && node --check server.mjs && node --check agent-control.mjs && node --check mcp-server.mjs && node --check electron/main.cjs && node --check scripts/generate-icons.mjs && node --check scripts/sync-vendor-assets.mjs && node --check scripts/smoke-host.mjs && node --check scripts/smoke-agent.mjs && node --check scripts/smoke-mcp.mjs && pnpm test:host && pnpm test:agent && pnpm test:mcp"
   },
   "build": {
     "appId": "net.transcendenceia.cvbuilder",
@@ -93,5 +99,9 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "zod": "4.4.3"
   }
 }

@@ -10,12 +10,14 @@ It can run in two modes:
 ## Features
 
 - Professional CV editor with live preview.
+- Native **ATS Friendly** mode with a one-column preview, live structural checklist and selectable-text PDF export.
 - Browser-based PDF export.
 - Profile photo upload with crop, zoom and positioning controls.
 - Editable sections for personal data, profile, experience, education, skills and aptitudes.
 - Multiple templates, themes, typography controls and layout options.
 - Local browser drafts plus JSON import/export.
 - Optional authenticated multi-user Cloud versions for self-hosted deployments.
+- Revocable, scoped AI agent access through a granular HTTP API and MCP server.
 - Optional charts and visual indicators.
 - Docker-ready hosted deployment.
 - Installable desktop app builds for Windows, macOS and Linux.
@@ -73,6 +75,27 @@ Run validation:
 pnpm check
 ```
 
+## AI Agent Control
+
+Authenticated users can open **Cuenta → Acceso para IA** to issue a revocable token with:
+
+- explicit read, write, create, delete and audit scopes
+- optional access to only the currently loaded CV version
+- an expiration date
+- per-agent audit history
+
+Agents can read or modify exact JSON Pointer paths without replacing the entire CV. Every mutation uses optimistic concurrency, so stale agents receive a conflict instead of silently overwriting newer work.
+
+Start the included MCP stdio server:
+
+```bash
+CVBUILDER_URL="https://cvbuilder.example.com" \
+CVBUILDER_AGENT_TOKEN="cvb_agent_..." \
+pnpm mcp
+```
+
+See [Agent Control API and MCP](docs/agent-control.md) for MCP client configuration, tools, scopes and HTTP examples.
+
 ## Desktop App
 
 Run it locally:
@@ -102,6 +125,15 @@ Generated desktop artifacts are written to `release/`.
 Browser drafts are stored in `localStorage` under browser-local keys. Hosted Cloud versions are stored as JSON files under `CVBUILDER_DATA_DIR`, separated by authenticated user.
 
 Images uploaded into the editor are embedded in CV JSON snapshots as data URLs. Large images can make browser storage and hosted snapshots heavier, so optimized profile images are recommended.
+
+## ATS Friendly Mode
+
+The preview toolbar includes an **ATS Friendly ON/OFF** switch. Both modes use the same CV content:
+
+- **OFF** keeps the selected visual template and exports the designed PDF.
+- **ON** renders a semantic one-column CV with the configured photo centered at the top, but without graphics, sidebars or skill ratings, and exports a compact PDF whose text remains selectable.
+
+The live checklist reports concrete content and structure checks (contact data, profile, experience headings, descriptions and explicit skills). It is guidance, not an ATS score or a guarantee of passing a recruitment process. The mode is stored inside `design.atsMode`; older local drafts, JSON backups and Cloud versions remain compatible and default to visual mode.
 
 Use **Respaldar** to export the current CV configuration as JSON. Use **Importar** to restore a JSON backup in another browser or deployment.
 

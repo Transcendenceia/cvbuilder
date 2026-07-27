@@ -65,6 +65,22 @@ try {
         }
     }
 
+    const appShell = await request("/");
+    assert.equal(appShell.response.status, 200);
+    assert.match(appShell.body, /id="toggle-ats-mode"/);
+    assert.match(appShell.body, /id="ats-readiness-panel"/);
+
+    const appScript = await request("/app.js");
+    assert.equal(appScript.response.status, 200);
+    assert.match(appScript.body, /function compileAtsLayout\(\)/);
+    assert.match(appScript.body, /function createAtsPdfBlob\(\)/);
+    assert.match(appScript.body, /function getAtsAvatarExportImage\(\)/);
+    assert.match(appScript.body, /cv_ats/);
+
+    const appStyles = await request("/styles.css");
+    assert.equal(appStyles.response.status, 200);
+    assert.match(appStyles.body, /\.paper-canvas\.ats-friendly/);
+
     const initialStatus = await request("/api/auth/status");
     assert.equal(initialStatus.response.status, 200);
     assert.equal(initialStatus.body.setupRequired, true);
@@ -102,7 +118,7 @@ try {
         body: JSON.stringify({
             name: "Smoke",
             cv: { personal: { name: "Smoke User", role: "Tester" } },
-            design: { template: "split-left" }
+            design: { template: "split-left", atsMode: true }
         })
     });
     assert.equal(created.response.status, 201);
@@ -111,6 +127,7 @@ try {
     const loaded = await request(`/api/versions/${encodeURIComponent(created.body.id)}`);
     assert.equal(loaded.response.status, 200);
     assert.equal(loaded.body.cv.personal.name, "Smoke User");
+    assert.equal(loaded.body.design.atsMode, true);
 
     const logout = await request("/api/auth/logout", { method: "POST" });
     assert.equal(logout.response.status, 200);

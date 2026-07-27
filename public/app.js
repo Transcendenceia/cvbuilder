@@ -64,6 +64,7 @@ const DEFAULT_DESIGN_DATA = {
     divider: "solid", // solid, thick, double, none
     avatarShape: "circle", // circle, squircle, square, hexagon
     toggleHeaderWave: true,
+    atsMode: false,
     chartType: "none", // none, radar, radial-progress
     radarData: [
         { label: "Comunicacion", val: 8 },
@@ -124,6 +125,9 @@ let authState = {
 let hostState = {
     available: false,
     checked: false
+};
+let agentAccessState = {
+    keys: []
 };
 let activeStoragePrefix = "";
 
@@ -267,15 +271,13 @@ function applyTechnicalCvMigration() {
 }
 
 function normalizeDesignData() {
+    state.design.atsMode = state.design.atsMode === true;
     const margins = Number(state.design.margins);
     if (!Number.isFinite(margins)) {
         state.design.margins = DEFAULT_DESIGN_DATA.margins;
-        return;
-    }
-
-    // Older saves used 20mm by default, which double-counted with the
-    // template column padding and left too much unused paper in the PDF.
-    if (margins === 20) {
+    } else if (margins === 20) {
+        // Older saves used 20mm by default, which double-counted with the
+        // template column padding and left too much unused paper in the PDF.
         state.design.margins = DEFAULT_DESIGN_DATA.margins;
     }
 }
@@ -409,6 +411,7 @@ function initUIControls() {
     bindToggle("toggle-skills-rating", "design.toggleSkillsRating");
     bindToggle("toggle-aptitude-bullets", "design.toggleAptitudeBullets");
     bindToggle("toggle-header-wave", "design.toggleHeaderWave");
+    bindAtsModeToggle();
 
     // Extra select layouts
     bindInput("select-divider", "design.divider");
@@ -533,6 +536,9 @@ function initUIControls() {
     addListener("btn-account", "click", () => openAuthModal(false));
     addListener("btn-auth-close", "click", closeAuthModal);
     addListener("btn-auth-logout", "click", logoutUser);
+    addListener("btn-agent-access", "click", openAgentAccessModal);
+    addListener("btn-agent-access-close", "click", closeAgentAccessModal);
+    addListener("btn-agent-token-copy", "click", copyAgentToken);
 
     const authForm = document.getElementById("auth-form");
     if (authForm) {
@@ -541,6 +547,10 @@ function initUIControls() {
     const createUserForm = document.getElementById("auth-create-user-form");
     if (createUserForm) {
         createUserForm.addEventListener("submit", handleCreateUserSubmit);
+    }
+    const agentKeyForm = document.getElementById("agent-key-form");
+    if (agentKeyForm) {
+        agentKeyForm.addEventListener("submit", handleAgentKeyCreate);
     }
     document.querySelectorAll(".auth-mode-btn").forEach(button => {
         button.addEventListener("click", () => {
@@ -663,6 +673,43 @@ function bindToggle(toggleId, statePath) {
     });
 }
 
+function bindAtsModeToggle() {
+    const checkbox = document.getElementById("toggle-ats-mode");
+    if (!checkbox) return;
+
+    checkbox.addEventListener("change", (event) => {
+        state.design.atsMode = event.target.checked;
+        renderPreview();
+        showToast(state.design.atsMode
+            ? "Modo ATS activado: vista de una columna y PDF con texto seleccionable."
+            : "Modo visual activado: se exportará el diseño normal.");
+    });
+}
+
+function updateAtsModeUI() {
+    const isAts = Boolean(state.design.atsMode);
+    const checkbox = document.getElementById("toggle-ats-mode");
+    const stateLabel = document.getElementById("ats-mode-state");
+    const previewLabel = document.getElementById("preview-mode-label");
+    const exportButton = document.getElementById("btn-export-pdf");
+    const exportLabel = exportButton?.querySelector("span");
+
+    if (checkbox) {
+        checkbox.checked = isAts;
+        checkbox.setAttribute("aria-checked", String(isAts));
+    }
+    if (stateLabel) stateLabel.textContent = isAts ? "ON" : "OFF";
+    if (previewLabel) previewLabel.textContent = isAts
+        ? "Vista ATS · una columna · texto seleccionable"
+        : "Vista normal interactiva";
+    if (exportButton) {
+        exportButton.title = isAts
+            ? "Exportar PDF ATS con texto seleccionable"
+            : "Exportar el diseño visual a PDF";
+    }
+    if (exportLabel) exportLabel.textContent = isAts ? "Exportar PDF ATS" : "Exportar PDF";
+}
+
 // Sync values from State object back into the editor's panel inputs
 function syncEditorControls() {
     const setVal = (id, val) => {
@@ -750,6 +797,8 @@ function syncEditorControls() {
     setChecked("toggle-skills-rating", state.design.toggleSkillsRating);
     setChecked("toggle-aptitude-bullets", state.design.toggleAptitudeBullets);
     setChecked("toggle-header-wave", state.design.toggleHeaderWave);
+    setChecked("toggle-ats-mode", state.design.atsMode);
+    updateAtsModeUI();
 
     // Charts
     setVal("select-chart-type", state.design.chartType);
@@ -1218,6 +1267,29 @@ function prepareAvatarExportImages(root, scale) {
     });
 }
 
+async function getAtsAvatarExportImage() {
+    if (!state.design.togglePhoto || !state.cv.personal.avatar) return "";
+    const container = document.querySelector(".ats-photo-frame");
+    const img = container?.querySelector(".cv-avatar-img");
+    if (!container || !img) return "";
+
+    await waitForExportImages(container);
+    const sourceCanvas = createAvatarExportCanvas(img, container.getBoundingClientRect(), 4);
+    if (!sourceCanvas) return "";
+
+    const clippedCanvas = document.createElement("canvas");
+    clippedCanvas.width = sourceCanvas.width;
+    clippedCanvas.height = sourceCanvas.height;
+    const ctx = clippedCanvas.getContext("2d");
+    if (!ctx) return "";
+    const radius = Math.min(clippedCanvas.width, clippedCanvas.height) / 2;
+    ctx.beginPath();
+    ctx.arc(clippedCanvas.width / 2, clippedCanvas.height / 2, radius, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(sourceCanvas, 0, 0);
+    return clippedCanvas.toDataURL("image/png");
+}
+
 async function mountAvatarExportImages(root, avatarExportImages) {
     const mounted = [];
 
@@ -1381,11 +1453,178 @@ function formatFileSize(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function buildPdfFilename(isAts = false) {
+    const name = String(state.cv.personal.name || "Curriculum")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "") || "curriculum";
+    return `${name}_${isAts ? "cv_ats" : "cv"}.pdf`;
+}
+
+async function createAtsPdfBlob() {
+    const bootstrap = document.createElement("div");
+    bootstrap.style.width = "1px";
+    bootstrap.style.height = "1px";
+    const worker = html2pdf().set({
+        margin: 0,
+        html2canvas: { scale: 1, backgroundColor: "#ffffff" },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait", compress: true }
+    }).from(bootstrap).toPdf();
+    const pdf = await worker.get("pdf");
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 18;
+    const contentWidth = pageWidth - (margin * 2);
+    let y = 18;
+    const avatarImage = await getAtsAvatarExportImage();
+
+    const cleanText = value => String(value || "").replace(/\s+/g, " ").trim();
+    const ensureSpace = required => {
+        if (y + required <= pageHeight - 16) return;
+        pdf.addPage();
+        y = 18;
+    };
+    const writeLines = (value, options = {}) => {
+        const text = cleanText(value);
+        if (!text) return;
+        const fontSize = options.fontSize || 9.5;
+        const lineHeight = options.lineHeight || fontSize * 0.42;
+        const indent = options.indent || 0;
+        pdf.setFont("helvetica", options.fontStyle || "normal");
+        pdf.setFontSize(fontSize);
+        pdf.setTextColor(20, 20, 20);
+        const lines = pdf.splitTextToSize(text, contentWidth - indent);
+        lines.forEach(line => {
+            ensureSpace(lineHeight);
+            const align = options.align === "center" ? "center" : "left";
+            const x = align === "center" ? pageWidth / 2 : margin + indent;
+            pdf.text(line, x, y, { align });
+            y += lineHeight;
+        });
+        y += options.after ?? 2;
+    };
+    const writeSectionTitle = title => {
+        ensureSpace(12);
+        y += 2;
+        pdf.setDrawColor(70, 70, 70);
+        pdf.setLineWidth(0.25);
+        pdf.line(margin, y, pageWidth - margin, y);
+        y += 6;
+        writeLines(title, { fontSize: 11, fontStyle: "bold", lineHeight: 5, after: 2 });
+    };
+
+    pdf.setProperties({
+        title: `${cleanText(state.cv.personal.name)} - Currículum ATS`,
+        subject: cleanText(state.cv.personal.role),
+        keywords: state.cv.skills.map(item => cleanText(item.name)).filter(Boolean).join(", "),
+        creator: "CVBuilder"
+    });
+    if (avatarImage) {
+        const avatarSize = 30;
+        pdf.addImage(avatarImage, "PNG", (pageWidth - avatarSize) / 2, y, avatarSize, avatarSize);
+        y += avatarSize + 5;
+    }
+    writeLines(cleanText(state.cv.personal.name) || "Currículum", {
+        fontSize: 18,
+        fontStyle: "bold",
+        lineHeight: 7,
+        align: "center",
+        after: 0
+    });
+    writeLines(state.cv.personal.role, {
+        fontSize: 11,
+        fontStyle: "bold",
+        lineHeight: 5,
+        align: "center",
+        after: 2
+    });
+    const contact = [
+        state.cv.personal.phone && `Teléfono: ${state.cv.personal.phone}`,
+        state.cv.personal.email && `Correo: ${state.cv.personal.email}`,
+        state.cv.personal.address && `Ubicación: ${state.cv.personal.address}`,
+        state.cv.personal.website && `Web: ${state.cv.personal.website}`,
+        state.cv.personal.portfolioUrl && `Portfolio: ${state.cv.personal.portfolioUrl}`,
+        state.cv.personal.instagram && `Instagram: ${state.cv.personal.instagram}`
+    ].filter(Boolean).join(" | ");
+    writeLines(contact, { fontSize: 8.5, lineHeight: 4, after: 2 });
+
+    if (cleanText(state.cv.profile)) {
+        writeSectionTitle("PERFIL PROFESIONAL");
+        writeLines(state.cv.profile);
+    }
+    if (state.cv.experience.length) {
+        writeSectionTitle("EXPERIENCIA LABORAL");
+        state.cv.experience.forEach(item => {
+            ensureSpace(18);
+            writeLines(item.jobTitle, { fontSize: 10.5, fontStyle: "bold", lineHeight: 4.6, after: 0.5 });
+            writeLines([item.company, item.location, item.dates].map(cleanText).filter(Boolean).join(" | "), {
+                fontSize: 8.8,
+                fontStyle: "bold",
+                lineHeight: 4,
+                after: 1
+            });
+            writeLines(item.description, { after: 3 });
+        });
+    }
+    if (state.cv.education.length) {
+        writeSectionTitle("FORMACIÓN");
+        state.cv.education.forEach(item => {
+            ensureSpace(16);
+            writeLines(item.degree, { fontSize: 10.5, fontStyle: "bold", lineHeight: 4.6, after: 0.5 });
+            writeLines([item.institution, item.location, item.dates].map(cleanText).filter(Boolean).join(" | "), {
+                fontSize: 8.8,
+                fontStyle: "bold",
+                lineHeight: 4,
+                after: 1
+            });
+            writeLines(item.description, { after: 3 });
+        });
+    }
+    if (state.cv.skills.length) {
+        writeSectionTitle("COMPETENCIAS");
+        state.cv.skills.forEach(item => writeLines(`- ${item.name}`, { lineHeight: 4.2, after: 0.5 }));
+    }
+    if (state.cv.aptitudes.length) {
+        writeSectionTitle("APTITUDES");
+        state.cv.aptitudes.forEach(item => writeLines(`- ${item.text}`, { lineHeight: 4.2, after: 0.5 }));
+    }
+
+    return pdf.output("blob");
+}
+
+function setPdfExportBusy(isBusy) {
+    const button = document.getElementById("btn-export-pdf");
+    if (!button) return;
+    button.disabled = isBusy;
+    button.setAttribute("aria-busy", String(isBusy));
+}
+
 // PDF Export via html2pdf
 // ----------------------------------------------------
 async function exportCVToPDF() {
     const element = document.getElementById("paper-canvas");
     if (!element) return;
+
+    const isAts = Boolean(state.design.atsMode);
+    const filename = buildPdfFilename(isAts);
+    setPdfExportBusy(true);
+
+    if (isAts) {
+        showToast("Generando PDF ATS con texto seleccionable...");
+        try {
+            const blob = await createAtsPdfBlob();
+            downloadBlob(blob, filename);
+            showToast(`¡PDF ATS generado: ${formatFileSize(blob.size)}!`);
+        } catch (err) {
+            console.error("ATS PDF export error:", err);
+            showToast("Error al exportar el PDF ATS", true);
+        } finally {
+            setPdfExportBusy(false);
+        }
+        return;
+    }
 
     showToast("Generando PDF de alta calidad...");
 
@@ -1421,9 +1660,6 @@ async function exportCVToPDF() {
     element.style.transform = "none";
     element.style.boxShadow = "none";
 
-    const name = state.cv.personal.name || "Curriculum";
-    const filename = `${name.toLowerCase().replace(/\s+/g, '_')}_cv.pdf`;
-
     try {
         await waitForExportImages(element);
         const result = await createOptimizedPdfBlob(element, filename);
@@ -1449,6 +1685,7 @@ async function exportCVToPDF() {
         element.style.transform = originalTransform;
         element.style.boxShadow = originalBoxShadow;
         editables.forEach(el => el.setAttribute("contenteditable", "true"));
+        setPdfExportBusy(false);
     }
 }
 
@@ -1728,6 +1965,7 @@ async function handleAuthSubmit(event) {
 }
 
 async function logoutUser() {
+    closeAgentAccessModal();
     try {
         await fetchAuthJson(`${AUTH_API}/logout`, { method: "POST" });
     } catch (err) {
@@ -1741,6 +1979,7 @@ async function logoutUser() {
         mode: "login"
     };
     activeStoragePrefix = "";
+    agentAccessState = { keys: [] };
     hostedVersionState = { versions: [], selectedId: "", currentId: "" };
     setHostedCurrentVersion("");
     resetStateForActiveUser();
@@ -1796,6 +2035,167 @@ async function handleCreateUserSubmit(event) {
         console.error("Create user error:", err);
         setAuthMessage(err.message || "No se pudo crear el usuario.", "error");
     }
+}
+
+function setAgentAccessMessage(message, kind = "") {
+    const el = document.getElementById("agent-access-message");
+    if (!el) return;
+    el.textContent = message || "";
+    el.className = `version-manager-message ${kind}`.trim();
+}
+
+async function openAgentAccessModal() {
+    if (!authState.authenticated) {
+        openAuthModal(true);
+        return;
+    }
+    closeAuthModal();
+    const modal = document.getElementById("agent-access-modal");
+    if (!modal) return;
+    const currentOnly = document.getElementById("input-agent-current-only");
+    if (currentOnly) {
+        currentOnly.checked = false;
+        currentOnly.disabled = !hostedVersionState.currentId;
+        currentOnly.title = hostedVersionState.currentId
+            ? "La clave solo podrá acceder a la versión cargada"
+            : "Carga o guarda una versión Cloud para limitar el acceso";
+    }
+    const tokenResult = document.getElementById("agent-token-result");
+    const tokenValue = document.getElementById("agent-token-value");
+    if (tokenResult) tokenResult.hidden = true;
+    if (tokenValue) tokenValue.value = "";
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
+    setAgentAccessMessage("Las claves pueden revocarse en cualquier momento.");
+    await refreshAgentKeys();
+}
+
+function closeAgentAccessModal() {
+    const modal = document.getElementById("agent-access-modal");
+    if (!modal) return;
+    modal.classList.remove("open");
+    modal.setAttribute("aria-hidden", "true");
+    const tokenValue = document.getElementById("agent-token-value");
+    const tokenResult = document.getElementById("agent-token-result");
+    if (tokenValue) tokenValue.value = "";
+    if (tokenResult) tokenResult.hidden = true;
+}
+
+async function refreshAgentKeys() {
+    const list = document.getElementById("agent-key-list");
+    if (list) list.innerHTML = '<div class="version-empty">Cargando claves...</div>';
+    try {
+        const response = await fetchAuthJson("/api/agent/keys");
+        agentAccessState.keys = Array.isArray(response.keys) ? response.keys : [];
+        renderAgentKeys();
+    } catch (err) {
+        console.error("Agent keys refresh error:", err);
+        if (list) list.innerHTML = '<div class="version-empty">No se pudieron cargar las claves.</div>';
+        setAgentAccessMessage(err.message || "No se pudieron cargar las claves.", "error");
+    }
+}
+
+function renderAgentKeys() {
+    const list = document.getElementById("agent-key-list");
+    if (!list) return;
+    if (!agentAccessState.keys.length) {
+        list.innerHTML = '<div class="version-empty">Todavía no hay agentes autorizados.</div>';
+        return;
+    }
+    list.innerHTML = agentAccessState.keys.map(key => {
+        const status = key.revokedAt
+            ? `Revocada · ${new Date(key.revokedAt).toLocaleString("es-ES")}`
+            : key.expiresAt
+                ? `Caduca · ${new Date(key.expiresAt).toLocaleString("es-ES")}`
+                : "Sin caducidad";
+        const scopeText = Array.isArray(key.scopes) ? key.scopes.join(", ") : "";
+        const restriction = key.versionIds?.length ? ` · ${key.versionIds.length} versión limitada` : " · todas las versiones";
+        return `
+            <div class="version-row static agent-key-row">
+                <div>
+                    <strong>${escapeText(key.name || "Agente")}</strong>
+                    <span>${escapeText(status)}${escapeText(restriction)}</span>
+                    <span>${escapeText(scopeText)}</span>
+                </div>
+                ${key.revokedAt ? "" : `
+                    <button type="button" class="btn btn-danger-outline btn-agent-revoke" data-agent-key-id="${escapeText(key.id)}">
+                        Revocar
+                    </button>
+                `}
+            </div>
+        `;
+    }).join("");
+    list.querySelectorAll(".btn-agent-revoke").forEach(button => {
+        button.addEventListener("click", () => revokeAgentKey(button.dataset.agentKeyId));
+    });
+}
+
+async function handleAgentKeyCreate(event) {
+    event.preventDefault();
+    const nameInput = document.getElementById("input-agent-name");
+    const expirySelect = document.getElementById("select-agent-expiry");
+    const currentOnly = document.getElementById("input-agent-current-only");
+    let scopes = ["versions:read", ...Array.from(
+        document.querySelectorAll('input[name="agent-scope"]:checked'),
+        input => input.value
+    )];
+    const expiryDays = Number(expirySelect?.value || 0);
+    const expiresAt = expiryDays
+        ? new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+    const versionIds = currentOnly?.checked && hostedVersionState.currentId
+        ? [hostedVersionState.currentId]
+        : [];
+    if (versionIds.length) scopes = scopes.filter(scope => scope !== "versions:create");
+
+    try {
+        setAgentAccessMessage("Creando clave...");
+        const response = await fetchAuthJson("/api/agent/keys", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                name: nameInput?.value || "Agente",
+                scopes,
+                versionIds,
+                expiresAt
+            })
+        });
+        const tokenResult = document.getElementById("agent-token-result");
+        const tokenValue = document.getElementById("agent-token-value");
+        if (tokenValue) tokenValue.value = response.token || "";
+        if (tokenResult) tokenResult.hidden = false;
+        if (nameInput) nameInput.value = "";
+        setAgentAccessMessage("Clave creada. Copia el token ahora: no volverá a mostrarse.", "success");
+        await refreshAgentKeys();
+    } catch (err) {
+        console.error("Agent key create error:", err);
+        setAgentAccessMessage(err.message || "No se pudo crear la clave.", "error");
+    }
+}
+
+async function revokeAgentKey(keyId) {
+    if (!keyId || !confirm("¿Revocar esta clave? El agente perderá el acceso inmediatamente.")) return;
+    try {
+        setAgentAccessMessage("Revocando clave...");
+        await fetchAuthJson(`/api/agent/keys/${encodeURIComponent(keyId)}`, { method: "DELETE" });
+        setAgentAccessMessage("Clave revocada.", "success");
+        await refreshAgentKeys();
+    } catch (err) {
+        console.error("Agent key revoke error:", err);
+        setAgentAccessMessage(err.message || "No se pudo revocar la clave.", "error");
+    }
+}
+
+async function copyAgentToken() {
+    const tokenValue = document.getElementById("agent-token-value");
+    if (!tokenValue?.value) return;
+    try {
+        await navigator.clipboard.writeText(tokenValue.value);
+    } catch {
+        tokenValue.select();
+        document.execCommand("copy");
+    }
+    setAgentAccessMessage("Token copiado. Trátalo como una contraseña.", "success");
 }
 
 async function fetchHostedJson(path, options = {}, allowTokenPrompt = true) {
@@ -2253,6 +2653,10 @@ function renderPreview() {
     try {
         const canvas = document.getElementById("paper-canvas");
         if (!canvas) return;
+        const isAts = Boolean(state.design.atsMode);
+        canvas.className = isAts ? "paper-canvas ats-friendly" : `paper-canvas ${state.design.template}`;
+        updateAtsModeUI();
+        renderAtsReadiness();
 
         // Apply layout preferences dynamically using a dedicated style element
         let cvStyle = document.getElementById("cv-dynamic-styles");
@@ -2265,7 +2669,7 @@ function renderPreview() {
         cvStyle.innerHTML = `
             #paper-canvas {
                 font-size: ${clampExportNumber(state.design.fontScale, 0.75, 1.4, 1) * 14}px !important;
-                padding: ${clampExportNumber(state.design.margins, 0, 30, DEFAULT_DESIGN_DATA.margins)}mm !important;
+                padding: ${isAts ? 0 : clampExportNumber(state.design.margins, 0, 30, DEFAULT_DESIGN_DATA.margins)}mm !important;
                 font-family: '${safeFontFamily(state.design.font)}', sans-serif !important;
                 --primary-cv: ${safeDesignColor(state.design.colors.primary, DEFAULT_DESIGN_DATA.colors.primary)};
                 --secondary-cv: ${safeDesignColor(state.design.colors.secondary, DEFAULT_DESIGN_DATA.colors.secondary)};
@@ -2306,7 +2710,9 @@ function renderPreview() {
 
         // Pick Template layout compiler
         let htmlContent = "";
-        if (state.design.template === "split-left" || state.design.template === "split-right") {
+        if (isAts) {
+            htmlContent = compileAtsLayout();
+        } else if (state.design.template === "split-left" || state.design.template === "split-right") {
             htmlContent = compileSplitLayout();
         } else if (state.design.template === "modern-single") {
             htmlContent = compileSingleColLayout();
@@ -2588,6 +2994,127 @@ function getHeaderWaveHTML() {
         <svg class="header-wave-svg" viewBox="0 0 1440 74" preserveAspectRatio="none">
             <path d="M0,32L120,42.7C240,53,480,75,720,74.7C960,75,1200,53,1320,42.7L1440,32L1440,74L1320,74C1200,74,960,74,720,74C480,74,240,74,120,74L0,74Z"></path>
         </svg>
+    `;
+}
+
+function getAtsReadinessChecks() {
+    const cv = state.cv;
+    const personal = cv.personal || {};
+    const experiences = Array.isArray(cv.experience) ? cv.experience : [];
+    const skills = Array.isArray(cv.skills) ? cv.skills : [];
+    const profileLength = String(cv.profile || "").trim().length;
+    const hasCompleteExperienceHeaders = experiences.length > 0 && experiences.every(item =>
+        String(item.jobTitle || "").trim()
+        && String(item.company || "").trim()
+        && String(item.dates || "").trim());
+    const hasUsefulExperienceDescriptions = experiences.length > 0 && experiences.every(item =>
+        String(item.description || "").trim().length >= 40);
+
+    return [
+        { ok: Boolean(String(personal.name || "").trim()), label: "Nombre y apellidos visibles" },
+        { ok: Boolean(String(personal.role || "").trim()), label: "Título profesional definido" },
+        { ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(personal.email || "").trim()), label: "Correo electrónico reconocible" },
+        { ok: Boolean(String(personal.phone || personal.address || "").trim()), label: "Teléfono o ubicación disponibles" },
+        { ok: profileLength >= 60, label: "Perfil profesional con suficiente contexto" },
+        { ok: hasCompleteExperienceHeaders, label: "Puesto, empresa y fechas en cada experiencia" },
+        { ok: hasUsefulExperienceDescriptions, label: "Experiencias descritas con contenido útil" },
+        { ok: skills.filter(item => String(item.name || "").trim()).length >= 3, label: "Al menos tres competencias explícitas" }
+    ];
+}
+
+function renderAtsReadiness() {
+    const panel = document.getElementById("ats-readiness-panel");
+    const summary = document.getElementById("ats-readiness-summary");
+    if (!panel || !summary) return;
+
+    const checks = getAtsReadinessChecks();
+    const passed = checks.filter(check => check.ok).length;
+    const wordCount = [
+        state.cv.profile,
+        ...state.cv.experience.map(item => `${item.jobTitle || ""} ${item.company || ""} ${item.description || ""}`),
+        ...state.cv.education.map(item => `${item.degree || ""} ${item.institution || ""} ${item.description || ""}`),
+        ...state.cv.skills.map(item => item.name || "")
+    ].join(" ").trim().split(/\s+/).filter(Boolean).length;
+
+    summary.textContent = `Comprobaciones ATS: ${passed}/${checks.length}`;
+    panel.innerHTML = `
+        <p class="ats-inspector-note">Comprobaciones de estructura y contenido; no son una puntuación ni garantizan superar un proceso.</p>
+        <p class="ats-word-count"><strong>${wordCount}</strong> palabras de contenido profesional</p>
+        <ul class="ats-check-list">
+            ${checks.map(check => `
+                <li class="${check.ok ? "is-ready" : "needs-work"}">
+                    <span aria-hidden="true">${check.ok ? "✓" : "!"}</span>
+                    ${escapeText(check.label)}
+                </li>
+            `).join("")}
+        </ul>
+    `;
+}
+
+function getAtsContactHTML() {
+    const personal = state.cv.personal;
+    const items = [
+        ["Teléfono", personal.phone, "cv.personal.phone"],
+        ["Correo", personal.email, "cv.personal.email"],
+        ["Ubicación", personal.address, "cv.personal.address"],
+        ["Web", personal.website, "cv.personal.website"],
+        ["Portfolio", personal.portfolioUrl, "cv.personal.portfolioUrl"],
+        ["Instagram", personal.instagram, "cv.personal.instagram"]
+    ].filter(([, value]) => String(value || "").trim());
+
+    return items.map(([label, value, path]) => `
+        <span><strong>${label}:</strong> <span contenteditable="true" data-path="${path}">${escapeText(value)}</span></span>
+    `).join("");
+}
+
+function compileAtsLayout() {
+    const experienceItems = state.cv.experience.map((item, index) => `
+        <section class="ats-entry cv-experience-item">
+            <h3 contenteditable="true" data-path="cv.experience.${index}.jobTitle">${escapeText(item.jobTitle, "Puesto")}</h3>
+            <p class="ats-entry-meta">
+                <span contenteditable="true" data-path="cv.experience.${index}.company">${escapeText(item.company, "Empresa")}</span>
+                ${item.location ? ` · <span contenteditable="true" data-path="cv.experience.${index}.location">${escapeText(item.location)}</span>` : ""}
+                ${item.dates ? ` · <span contenteditable="true" data-path="cv.experience.${index}.dates">${escapeText(item.dates)}</span>` : ""}
+            </p>
+            <p contenteditable="true" data-path="cv.experience.${index}.description">${escapeText(item.description)}</p>
+        </section>
+    `).join("");
+    const educationItems = state.cv.education.map((item, index) => `
+        <section class="ats-entry cv-education-item">
+            <h3 contenteditable="true" data-path="cv.education.${index}.degree">${escapeText(item.degree, "Formación")}</h3>
+            <p class="ats-entry-meta">
+                <span contenteditable="true" data-path="cv.education.${index}.institution">${escapeText(item.institution, "Institución")}</span>
+                ${item.location ? ` · <span contenteditable="true" data-path="cv.education.${index}.location">${escapeText(item.location)}</span>` : ""}
+                ${item.dates ? ` · <span contenteditable="true" data-path="cv.education.${index}.dates">${escapeText(item.dates)}</span>` : ""}
+            </p>
+            ${item.description ? `<p contenteditable="true" data-path="cv.education.${index}.description">${escapeText(item.description)}</p>` : ""}
+        </section>
+    `).join("");
+    const skillItems = state.cv.skills.map((item, index) => `
+        <li contenteditable="true" data-path="cv.skills.${index}.name">${escapeText(item.name, "Competencia")}</li>
+    `).join("");
+    const aptitudeItems = state.cv.aptitudes.map((item, index) => `
+        <li contenteditable="true" data-path="cv.aptitudes.${index}.text">${escapeText(item.text, "Aptitud")}</li>
+    `).join("");
+
+    return `
+        <article class="ats-document" aria-label="Currículum ATS Friendly">
+            <header class="ats-header">
+                ${state.design.togglePhoto && state.cv.personal.avatar ? `
+                    <div class="cv-avatar-container ats-photo-frame">
+                        <img class="cv-avatar-img" src="${escapeAttribute(state.cv.personal.avatar)}" alt="${escapeAttribute(state.cv.personal.name)}" decoding="sync" loading="eager" draggable="false">
+                    </div>
+                ` : ""}
+                <h1 contenteditable="true" data-path="cv.personal.name">${escapeText(state.cv.personal.name)}</h1>
+                <p class="ats-role" contenteditable="true" data-path="cv.personal.role">${escapeText(state.cv.personal.role)}</p>
+                <address class="ats-contact">${getAtsContactHTML()}</address>
+            </header>
+            ${state.cv.profile ? `<section class="ats-section"><h2>Perfil profesional</h2><p contenteditable="true" data-path="cv.profile">${escapeText(state.cv.profile)}</p></section>` : ""}
+            ${experienceItems ? `<section class="ats-section"><h2>Experiencia laboral</h2>${experienceItems}</section>` : ""}
+            ${educationItems ? `<section class="ats-section"><h2>Formación</h2>${educationItems}</section>` : ""}
+            ${skillItems ? `<section class="ats-section"><h2>Competencias</h2><ul class="ats-keyword-list">${skillItems}</ul></section>` : ""}
+            ${aptitudeItems ? `<section class="ats-section"><h2>Aptitudes</h2><ul>${aptitudeItems}</ul></section>` : ""}
+        </article>
     `;
 }
 

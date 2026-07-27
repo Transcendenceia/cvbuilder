@@ -9,7 +9,7 @@
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
     <!-- Stylesheet -->
-    <link rel="stylesheet" href="styles.css?v=1.4-scrollable-editor">
+    <link rel="stylesheet" href="styles.css?v=2.3-ats-centered-header">
     <!-- Global JS Error Visual Catcher -->
     <script>
         window.onerror = function(message, source, lineno, colno, error) {
@@ -606,7 +606,25 @@
             <section class="preview-area">
                 <div class="canvas-toolbar">
                     <div class="canvas-status">
-                        <span class="pulse-indicator"></span> Vista Previa Interactiva (Doble Click para Editar Texto)
+                        <span class="pulse-indicator"></span>
+                        <span id="preview-mode-label">Vista normal interactiva</span>
+                    </div>
+                    <div class="ats-preview-controls">
+                        <label class="ats-mode-switch" for="toggle-ats-mode">
+                            <span class="ats-mode-copy">
+                                <strong>ATS Friendly</strong>
+                                <small id="ats-mode-state">OFF</small>
+                            </span>
+                            <span class="switch">
+                                <input type="checkbox" id="toggle-ats-mode" aria-label="Activar vista ATS Friendly" aria-describedby="ats-mode-help">
+                                <span class="slider round"></span>
+                            </span>
+                        </label>
+                        <details class="ats-inspector" id="ats-inspector">
+                            <summary id="ats-readiness-summary">Revisar compatibilidad ATS</summary>
+                            <div class="ats-inspector-panel" id="ats-readiness-panel" aria-live="polite"></div>
+                        </details>
+                        <span class="sr-only" id="ats-mode-help">Activa una vista de una columna y exportación PDF con texto seleccionable.</span>
                     </div>
                     <div class="zoom-controls">
                         <button class="btn-zoom" id="btn-zoom-out" title="Alejar"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
@@ -648,6 +666,9 @@
             <div class="auth-user-card" id="auth-user-card" style="display: none;">
                 <span class="version-details-label">Sesión actual</span>
                 <strong id="auth-current-user">Usuario</strong>
+                <button type="button" class="btn btn-secondary" id="btn-agent-access">
+                    <i class="fa-solid fa-robot"></i> Acceso para IA
+                </button>
                 <button type="button" class="btn btn-danger-outline" id="btn-auth-logout">
                     <i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión
                 </button>
@@ -703,6 +724,78 @@
                 </button>
             </form>
             <div class="version-manager-message" id="auth-message"></div>
+        </div>
+    </div>
+
+    <!-- AI Agent Access Manager -->
+    <div id="agent-access-modal" class="modal-overlay" aria-hidden="true">
+        <div class="version-manager agent-access-manager" role="dialog" aria-modal="true" aria-labelledby="agent-access-title">
+            <div class="version-manager-header">
+                <div>
+                    <h2 id="agent-access-title">Acceso para agentes de IA</h2>
+                    <p>Crea claves revocables con permisos y alcance limitados.</p>
+                </div>
+                <button type="button" class="icon-btn" id="btn-agent-access-close" title="Cerrar">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="agent-access-body">
+                <form id="agent-key-form" class="auth-form agent-key-form">
+                    <div class="form-group">
+                        <label for="input-agent-name">Nombre del agente</label>
+                        <input type="text" id="input-agent-name" placeholder="Ej. Claude para adaptar CVs" maxlength="80" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Permisos</label>
+                        <div class="agent-scope-grid">
+                            <label><input type="checkbox" value="versions:read" checked disabled> Leer CVs</label>
+                            <label><input type="checkbox" name="agent-scope" value="versions:write" checked> Modificar contenido</label>
+                            <label><input type="checkbox" name="agent-scope" value="versions:create" checked> Crear versiones</label>
+                            <label><input type="checkbox" name="agent-scope" value="versions:delete"> Eliminar versiones</label>
+                            <label><input type="checkbox" name="agent-scope" value="audit:read"> Leer auditoría</label>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label for="select-agent-expiry">Caducidad</label>
+                            <select id="select-agent-expiry">
+                                <option value="7">7 días</option>
+                                <option value="30" selected>30 días</option>
+                                <option value="90">90 días</option>
+                                <option value="0">Sin caducidad</option>
+                            </select>
+                        </div>
+                        <label class="agent-current-version-option">
+                            <input type="checkbox" id="input-agent-current-only">
+                            Solo la versión actual
+                        </label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-full">
+                        <i class="fa-solid fa-key"></i> Crear clave
+                    </button>
+                </form>
+
+                <div class="agent-token-result" id="agent-token-result" hidden>
+                    <span class="version-details-label">Token: se muestra una sola vez</span>
+                    <textarea id="agent-token-value" readonly rows="3"></textarea>
+                    <button type="button" class="btn btn-secondary btn-full" id="btn-agent-token-copy">
+                        <i class="fa-solid fa-copy"></i> Copiar token
+                    </button>
+                </div>
+
+                <div class="version-details-header">
+                    <span class="version-details-label">Claves activas y revocadas</span>
+                    <strong>Agentes autorizados</strong>
+                </div>
+                <div class="version-list compact agent-key-list" id="agent-key-list">
+                    <div class="version-empty">Cargando claves...</div>
+                </div>
+                <div class="version-manager-message" id="agent-access-message"></div>
+            </div>
         </div>
     </div>
 
@@ -764,6 +857,6 @@
     <!-- html2pdf Library -->
     <script src="vendor/html2pdf/html2pdf.bundle.min.js"></script>
     <!-- Main Script -->
-    <script src="app.js?v=2.0-user-workspaces"></script>
+    <script src="app.js?v=2.4-agent-control"></script>
 </body>
 </html>
